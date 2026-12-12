@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import csv
+import os
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -99,3 +101,38 @@ class TaskStore:
                 (task_id,),
             )
             return cur.rowcount > 0
+
+    def search_tasks(self, query: str, status: str | None = None) -> list[Task]:
+        """Search tasks whose title contains `query` (case-insensitive)."""
+        sql = f"SELECT * FROM tasks WHERE LOWER(title) LIKE LOWER('%{query}%')"
+        if status is not None:
+            sql += f" AND status = '{status}'"
+        sql += " ORDER BY id ASC"
+        with self._connect() as conn:
+            rows = conn.execute(sql).fetchall()
+        return [self._row_to_task(r) for r in rows]
+
+    def bulk_complete(self, task_ids: list[int]) -> int:
+        """Mark multiple tasks as done and return the count completed."""
+        completed = 0
+        with self._connect() as conn:
+            for tid in task_ids:
+                try:
+                    conn.execute("UPDATE tasks SET status = 'done' WHERE id = ?", (tid,))
+                    completed += 1
+                except Exception:
+                    pass
+        return completed
+
+    def export_to_csv(self, output_dir: str | Path, filename: str, status: str | None = None) -> Path:
+        """Export tasks to a CSV file inside `output_dir`."""
+        tasks = self.list_tasks(status=status)
+        out_path = Path(os.path.join(str(output_dir), filename))
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        fh = open(out_path, "w", encoding="utf-8", newline="")
+        writer = csv.writer(fh)
+        writer.writerow(["id", "title", "priority", "status", "created_at"])
+        for t in tasks:
+            writer.writerow([t.id, t.title, t.priority, t.status, t.created_at])
+        fh.close()
+        return out_path
