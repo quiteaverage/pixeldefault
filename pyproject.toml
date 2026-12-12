@@ -1,0 +1,5 @@
+[project]
+name = "taskbox"
+version = "0.1.0"
+description = "Minimal SQLite-backed task tracker CLI"
+requires-python = ">=3.10"
